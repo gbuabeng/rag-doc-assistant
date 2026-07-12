@@ -1,0 +1,6 @@
+streamlit>=1.35
+sentence-transformers>=3.0
+faiss-cpu>=1.8
+pypdf>=4.2
+numpy>=1.26
+anthropic>=0.34   # optional — only needed for LLM answer mode

@@ -1,0 +1,20 @@
+Notes on Retrieval-Augmented Generation (RAG)
+
+Retrieval-Augmented Generation combines a retrieval system with a language model.
+Instead of relying on the model's parametric memory, relevant document passages
+are retrieved at query time and injected into the prompt, grounding the answer
+in real evidence and reducing hallucination.
+
+Chunking strategy matters. Documents are split into overlapping windows so that
+an answer spanning a chunk boundary is still retrievable: without overlap, a
+sentence cut in half at a boundary may never be matched by the query embedding.
+Typical settings are 300 to 800 characters per chunk with 10 to 25 percent overlap.
+
+Retrieval quality is evaluated with hit-rate@k, which measures how often the
+gold (correct) passage appears in the top k retrieved results, and Mean
+Reciprocal Rank (MRR), which rewards placing the gold passage near rank one.
+A strong dense retriever on a clean corpus typically reaches hit-rate@4 above 0.9.
+
+Common failure modes include: queries using vocabulary absent from the corpus
+(vocabulary mismatch), very long documents dominating retrieval, and chunks
+that are too large, which dilute the embedding signal.

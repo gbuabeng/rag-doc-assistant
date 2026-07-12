@@ -1,0 +1,21 @@
+Notes on ML in Production (MLOps)
+
+Deployed machine learning models degrade over time. Concept drift occurs when
+the relationship between inputs and the target changes; symptoms include a
+gradual decline in live accuracy while offline test accuracy remains high,
+rising prediction entropy, and a growing gap between predicted and observed
+outcome distributions.
+
+Data drift, by contrast, is a change in the input distribution itself and can
+be detected with population stability index (PSI) or Kolmogorov-Smirnov tests
+on feature distributions.
+
+Retraining cadence depends on drift velocity. High-velocity domains such as
+fraud detection and recommendation often retrain daily or weekly, while slow
+domains such as document classification may retrain quarterly. The best
+practice is trigger-based retraining: retrain when monitored metrics cross a
+threshold rather than on a fixed schedule.
+
+Every production model should ship with monitoring for input drift, output
+drift, latency, and downstream business metrics, plus a rollback path to the
+previous model version.
