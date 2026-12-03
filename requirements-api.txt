@@ -1,0 +1,14 @@
+# Runtime dependencies for the DocChat Cloud API (api/).
+# No PyTorch: in the cloud, embeddings come from Azure OpenAI. To run local
+# MiniLM embeddings inside the container instead, build with
+#   docker build --build-arg INSTALL_LOCAL_EMBEDDINGS=true .
+fastapi>=0.115
+uvicorn[standard]>=0.30
+python-multipart>=0.0.9
+pypdf>=4.2
+numpy>=1.26
+faiss-cpu>=1.8
+openai>=1.40
+anthropic>=0.34
+azure-identity>=1.17
+azure-storage-blob>=12.20

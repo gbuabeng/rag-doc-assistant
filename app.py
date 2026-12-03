@@ -13,7 +13,7 @@ import streamlit as st
 
 from src.embed_store import VectorStore
 from src.ingest import chunk_text, load_corpus, load_document
-from src.rag import answer_question
+from src.rag import answer_question, llm_provider
 
 st.set_page_config(page_title="DocChat — RAG over your documents", page_icon="📚")
 
@@ -35,10 +35,11 @@ with st.sidebar:
     overlap = st.slider("Chunk overlap", 0, 300, 100, step=25)
     top_k = st.slider("Passages to retrieve (k)", 1, 10, 4)
 
-    if os.environ.get("ANTHROPIC_API_KEY"):
-        st.success("LLM mode: ANTHROPIC_API_KEY detected")
+    provider = llm_provider()
+    if provider == "extractive":
+        st.info("Extractive mode (set ANTHROPIC_API_KEY or LLM_PROVIDER for fluent answers)")
     else:
-        st.info("Extractive mode (set ANTHROPIC_API_KEY for fluent answers)")
+        st.success(f"LLM mode: {provider}")
 
     build = st.button("🔨 Build index", type="primary", use_container_width=True)
 
@@ -81,7 +82,7 @@ if question:
 
         st.markdown(answer.text)
 
-        if answer.mode == "llm":
+        if answer.mode != "extractive":
             with st.expander("📄 Source passages"):
                 for i, r in enumerate(answer.sources, 1):
                     st.markdown(f"**[{i}] {r.chunk.source}** — similarity {r.score:.2f}")

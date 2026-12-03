@@ -7,6 +7,7 @@ retrievable.
 
 from __future__ import annotations
 
+import io
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -40,17 +41,35 @@ def _read_txt(path: Path) -> str:
 LOADERS = {".pdf": _read_pdf, ".txt": _read_txt, ".md": _read_txt}
 
 
+SUPPORTED_SUFFIXES = tuple(LOADERS)
+
+
+def _normalise_whitespace(text: str) -> str:
+    text = re.sub(r"[ \t]+", " ", text)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    return text.strip()
+
+
 def load_document(path: str | Path) -> str:
     """Load a single document and return its raw text."""
     path = Path(path)
     loader = LOADERS.get(path.suffix.lower())
     if loader is None:
         raise ValueError(f"Unsupported file type: {path.suffix}")
-    text = loader(path)
-    # normalise whitespace
-    text = re.sub(r"[ \t]+", " ", text)
-    text = re.sub(r"\n{3,}", "\n\n", text)
-    return text.strip()
+    return _normalise_whitespace(loader(path))
+
+
+def load_document_bytes(name: str, data: bytes) -> str:
+    """Extract text from an in-memory document (e.g. an upload or a blob)."""
+    suffix = Path(name).suffix.lower()
+    if suffix == ".pdf":
+        reader = PdfReader(io.BytesIO(data))
+        text = "\n".join(page.extract_text() or "" for page in reader.pages)
+    elif suffix in (".txt", ".md"):
+        text = data.decode("utf-8", errors="ignore")
+    else:
+        raise ValueError(f"Unsupported file type: {suffix or '(none)'}")
+    return _normalise_whitespace(text)
 
 
 def chunk_text(
