@@ -75,15 +75,29 @@ grow your document set.
 ## Project structure
 
 ```
-├── app.py                  # Streamlit UI
+├── app.py                  # Streamlit UI (local demo)
+├── api/
+│   └── main.py             # FastAPI service (cloud)
 ├── src/
 │   ├── ingest.py           # loading + chunking documents
-│   ├── embed_store.py      # embedding model + FAISS index
-│   ├── rag.py              # retrieval + answer generation
+│   ├── embeddings.py       # pluggable embeddings: local MiniLM | Azure OpenAI
+│   ├── embed_store.py      # FAISS index + save/load
+│   ├── storage.py          # document/index storage: local disk | Azure Blob
+│   ├── rag.py              # retrieval + answer generation (Claude | Azure OpenAI | extractive)
 │   └── evaluate.py         # hit-rate@k / MRR evaluation
+├── tests/                  # pytest suite (runs offline, no cloud needed)
+├── infra/
+│   ├── main.bicep          # Azure infrastructure as code
+│   ├── main.parameters.json
+│   ├── setup.sh            # one-time bootstrap + GitHub OIDC
+│   └── deploy-local.sh     # deploy from a laptop
+├── .github/workflows/      # CI/CD: test → build → deploy → smoke test
+├── docs/DEPLOY.md          # step-by-step deployment guide
+├── Dockerfile
 ├── sample_docs/            # tiny demo corpus
 ├── eval_queries.json       # labelled eval queries
-└── requirements.txt
+├── requirements.txt        # local app (includes PyTorch for MiniLM)
+└── requirements-api.txt    # cloud API (no PyTorch)
 ```
 
 ## Architecture
@@ -190,6 +204,52 @@ flowchart LR
 | Offline eval script | Continuous evaluation and answer-faithfulness checks in CI |
 | Streamlit | API-first backend behind auth, any frontend |
 
+## ☁️ DocChat Cloud: Azure deployment
+
+The same RAG pipeline also runs as a production-style REST API on **Azure Container Apps**, defined entirely as **infrastructure as code (Bicep)** and deployed by **GitHub Actions**.
+
+```mermaid
+flowchart LR
+    Dev[git push main] --> GHA[GitHub Actions<br/>test · validate Bicep · build]
+    GHA -- OIDC, no secrets --> ACR[(Azure Container Registry)]
+    GHA -- Bicep deploy --> CA
+
+    Client[Client / curl / UI] -- HTTPS + X-API-Key --> CA[Container Apps<br/>FastAPI · scale 0→1]
+    CA -- managed identity --> Blob[(Blob Storage<br/>documents + FAISS index)]
+    CA -- managed identity --> AOAI[Azure OpenAI<br/>gpt-4o-mini · text-embedding-3-small]
+    CA --> Logs[Log Analytics]
+    ACR -- AcrPull via managed identity --> CA
+```
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /health` | Liveness + index status |
+| `GET /documents` | List indexed documents |
+| `POST /documents` | Upload PDF/TXT/MD files and re-index |
+| `DELETE /documents/{name}` | Remove a document and re-index |
+| `POST /ask` | Question → cited answer + source passages |
+
+**Cloud design decisions**
+
+| Concern | Decision |
+|---|---|
+| Secrets | Managed identity for Storage, ACR and Azure OpenAI; storage keys and OpenAI keys are **disabled**. GitHub deploys with OIDC federation, so no Azure password is stored anywhere |
+| Cost | Scale to zero when idle; Basic ACR; LRS storage; 30-day log retention; slim image without PyTorch |
+| Portability | Providers are switched by environment variables: local or Azure Blob storage; MiniLM or Azure OpenAI embeddings; Claude, Azure OpenAI or extractive answers |
+| Consistency | Max 1 replica: the FAISS index is rebuilt in-process on each upload and persisted to Blob. Next step for scale: Azure AI Search as a managed vector index |
+| Safety | API-key auth, file-type and size limits, no public blob access, TLS 1.2+, non-root container |
+| Quality gates | Tests and Bicep validation run on every PR; deploys end with a `/health` smoke test |
+
+➡️ **Deploy it yourself:** see [docs/DEPLOY.md](docs/DEPLOY.md).
+
+**Run the API locally**
+
+```bash
+pip install -r requirements.txt -r requirements-api.txt -r requirements-dev.txt
+pytest -q                          # offline test suite
+uvicorn api.main:app --reload      # http://localhost:8000/docs
+```
+
 ## Design decisions & trade-offs
 
 - **MiniLM-L6-v2** over larger embedders: 5× faster on CPU with only a small
@@ -205,7 +265,8 @@ flowchart LR
 - [ ] Hybrid retrieval (BM25 + dense) with reciprocal rank fusion
 - [ ] Cross-encoder re-ranking of the top-20 candidates
 - [ ] Hallucination check: verify each answer sentence is entailed by a source chunk
-- [ ] Docker deployment
+- [x] Docker deployment: Azure Container Apps with Bicep + GitHub Actions
+- [ ] Azure AI Search as a managed vector index (multi-replica scaling)
 
 ## License
 

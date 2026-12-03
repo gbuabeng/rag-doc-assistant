@@ -1,0 +1,20 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "namePrefix": { "value": "docchat" },
+    "llmProvider": { "value": "azure_openai" },
+    "embeddingProvider": { "value": "azure_openai" },
+    "deployAzureOpenAI": { "value": true },
+    "openAiLocation": { "value": "swedencentral" },
+    "chatModelName": { "value": "gpt-4o-mini" },
+    "chatModelVersion": { "value": "2024-07-18" },
+    "chatSkuName": { "value": "GlobalStandard" },
+    "embeddingModelName": { "value": "text-embedding-3-small" },
+    "embeddingModelVersion": { "value": "1" },
+    "embeddingSkuName": { "value": "Standard" },
+    "modelCapacity": { "value": 10 },
+    "cpu": { "value": "0.5" },
+    "memory": { "value": "1Gi" }
+  }
+}
