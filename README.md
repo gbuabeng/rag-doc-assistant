@@ -43,7 +43,7 @@ PDFs / .txt  →  chunking  →  embeddings (MiniLM)  →  FAISS index
 ## Quickstart
 
 ```bash
-git clone https://github.com/<you>/rag-doc-assistant
+git clone https://github.com/gbuabeng/rag-doc-assistant
 cd rag-doc-assistant
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
@@ -85,6 +85,110 @@ grow your document set.
 ├── eval_queries.json       # labelled eval queries
 └── requirements.txt
 ```
+
+## Architecture
+
+### Component view
+
+```mermaid
+flowchart LR
+    subgraph UI["Presentation — Streamlit (app.py)"]
+        U[Upload docs + settings]
+        Q[Question box]
+        A[Answer + cited sources]
+    end
+
+    subgraph ING["Ingestion — src/ingest.py"]
+        L[Loaders<br/>PDF · TXT · MD]
+        N[Whitespace normalisation]
+        C[Sentence-aware chunker<br/>500 chars · 100 overlap]
+    end
+
+    subgraph IDX["Retrieval — src/embed_store.py"]
+        E[Embedder<br/>all-MiniLM-L6-v2]
+        F[(FAISS IndexFlatIP<br/>cosine on L2-normalised vectors)]
+    end
+
+    subgraph GEN["Generation — src/rag.py"]
+        P[Prompt builder<br/>numbered excerpts + grounding rules]
+        R{ANTHROPIC_API_KEY set?}
+        LLM[Claude API<br/>cited answer]
+        X[Extractive fallback<br/>top-k passages]
+    end
+
+    subgraph EV["Evaluation — src/evaluate.py"]
+        M[Hit-rate@k · MRR]
+    end
+
+    U --> L --> N --> C --> E --> F
+    Q --> E
+    F -- top-k chunks --> P --> R
+    R -- yes --> LLM --> A
+    R -- no --> X --> A
+    F -. labelled queries .-> M
+```
+
+### Query sequence
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant UI as Streamlit UI
+    participant VS as VectorStore
+    participant RAG as rag.answer_question
+    participant LLM as Claude API
+
+    User->>UI: Ask question
+    UI->>RAG: answer_question(store, q, k)
+    RAG->>VS: search(q, k)
+    VS->>VS: embed q (MiniLM, normalised)
+    VS-->>RAG: top-k chunks + cosine scores
+    alt API key configured
+        RAG->>LLM: system rules + numbered excerpts + question
+        LLM-->>RAG: answer with [n] citations
+    else offline
+        RAG->>RAG: format best passages
+    end
+    RAG-->>UI: Answer(text, sources, mode)
+    UI-->>User: Answer + expandable source passages
+```
+
+### Architecture decisions
+
+| Concern | Decision | Rationale |
+|---|---|---|
+| Grounding | System prompt restricts answers to numbered excerpts and requires `[n]` citations | Reduces hallucination and makes every claim traceable |
+| Availability | Extractive mode when no API key or network | App degrades gracefully instead of failing |
+| Vendor lock-in | LLM call isolated in `_llm_answer()`, model set via `RAG_MODEL` env var | Swap providers or models without touching retrieval |
+| Cost | Local CPU embeddings; LLM called once per question with only top-k context | No per-document embedding cost; small prompts |
+| Security | API key read from environment, never stored in code or UI state | Standard secret-handling baseline |
+| Quality | Retrieval measured separately from generation (hit-rate@k, MRR) | Pinpoints whether failures come from search or the model |
+
+### Path to production
+
+The current build is a single-user, in-memory prototype. The target architecture for a multi-user deployment:
+
+```mermaid
+flowchart LR
+    Client[Web client] --> API[FastAPI service]
+    API --> Auth[Auth / RBAC]
+    Blob[(Object storage<br/>raw documents)] --> Worker[Async ingestion worker]
+    Queue[[Job queue]] --> Worker
+    API --> Queue
+    Worker --> VDB[(Managed vector DB<br/>per-tenant namespaces)]
+    API --> Hybrid[Hybrid retrieval<br/>BM25 + dense + re-ranker]
+    Hybrid --> VDB
+    API --> LLM[LLM gateway<br/>rate limits · caching · fallback models]
+    API --> Obs[Observability<br/>traces · cost · eval dashboards]
+```
+
+| Prototype | Production |
+|---|---|
+| FAISS in memory, rebuilt per session | Persistent vector DB with per-tenant isolation |
+| Synchronous ingestion in the UI | Queue-based workers for large uploads |
+| Dense retrieval only | Hybrid BM25 + dense, cross-encoder re-ranking |
+| Offline eval script | Continuous evaluation and answer-faithfulness checks in CI |
+| Streamlit | API-first backend behind auth, any frontend |
 
 ## Design decisions & trade-offs
 
